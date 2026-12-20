@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mobile Accounting App</title>
+  <link rel="stylesheet" href="styles.css" />
+  <!-- SheetJS for Excel (.xlsx) export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- jsPDF & AutoTable for PDF (.pdf) export -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header with Company Switcher -->
+    <header class="app-header">
+      <div class="header-left">
+        <h1 id="headerCompany">Accounting App</h1>
+        <div class="company-bar">
+          <select id="companySwitcher" title="Switch Company"></select>
+          <span class="header-sub">Currency: <strong class="currency-label">INR</strong></span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="addCompanyBtn" class="icon-btn" title="Add New Company">+ Co</button>
+        <button id="settingsBtn" class="icon-btn" title="Company Settings">⚙️</button>
+      </div>
+    </header>
+
+    <!-- Voice Status Banner (Hidden in current version) -->
+    <div id="voiceBanner" class="voice-banner voice-feature hidden">
+      <span id="voiceBannerText">Listening...</span>
+    </div>
+
+    <!-- Add / Edit Company Modal -->
+    <div id="setupModal" class="modal hidden">
+      <div class="modal-content">
+        <h2 id="setupModalTitle">Add New Company</h2>
+        <div class="form-group">
+          <label for="companyNameInput">Company Name</label>
+          <div class="voice-row">
+            <input type="text" id="companyNameInput" placeholder="Enter Company Name" />
+            <button type="button" class="mic-btn voice-feature" data-target="companyNameInput" data-mode="text" title="Voice input">🎤</button>
+          </div>
+          <small class="hint">Earlier companies and their financial data will remain safely saved. An internal code (001, 002, ...) is assigned automatically for reports.</small>
+        </div>
+        <div class="form-group">
+          <label for="currencyInput">Currency (Editable)</label>
+          <div class="voice-row">
+            <input type="text" id="currencyInput" value="INR" maxlength="10" />
+            <button type="button" class="mic-btn voice-feature" data-target="currencyInput" data-mode="code" title="Voice input">🎤</button>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="saveSetupBtn" class="btn-primary">Save Company</button>
+          <button id="cancelSetupBtn" class="btn-secondary">Cancel</button>
+          <button type="button" id="voiceSaveBtn" class="mic-btn voice-feature" title="Say 'Save' or 'Cancel'">🎤</button>
+        </div>
+        <div style="margin-top: 10px; text-align: right;">
+          <button id="resetSampleBtn" type="button" class="btn-link">Load Demo Sample into Current Company</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Edit Posted Transaction Modal -->
+    <div id="editTxModal" class="modal hidden">
+      <div class="modal-content">
+        <h2>Edit Journal Entry</h2>
+        <form id="editTxForm">
+          <input type="hidden" id="editTxId" />
+          <div class="form-group">
+            <label for="editTxType">Type</label>
+            <select id="editTxType">
+              <option value="IN">Cash In / Receipt</option>
+              <option value="OUT">Cash Out / Payment</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="editTxCategory">Category</label>
+            <select id="editTxCategory"></select>
+          </div>
+          <div class="form-group">
+            <label for="editTxAccount">Account Name (Alpha only)</label>
+            <div class="voice-row">
+              <input type="text" id="editTxAccount" class="alpha-only" list="glAccountsListAll" required />
+              <button type="button" class="mic-btn voice-feature" data-target="editTxAccount" data-mode="alpha" title="Voice input">🎤</button>
+            </div>
+            <datalist id="glAccountsListAll"></datalist>
+          </div>
+          <div class="form-group">
+            <label for="editTxDate">Date</label>
+            <input type="date" id="editTxDate" required />
+          </div>
+          <div class="form-group">
+            <label for="editTxAmount">Amount (<span class="currency-label">INR</span>)</label>
+            <div class="voice-row">
+              <input type="number" id="editTxAmount" min="0.01" step="0.01" required />
+              <button type="button" class="mic-btn voice-feature" data-target="editTxAmount" data-mode="number" title="Voice input">🎤</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="editTxDesc">Description (max 30 chars)</label>
+            <div class="voice-row">
+              <input type="text" id="editTxDesc" maxlength="30" />
+              <button type="button" class="mic-btn voice-feature" data-target="editTxDesc" data-mode="text" title="Voice input">🎤</button>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn-primary">Update Entry</button>
+            <button type="button" id="cancelEditBtn" class="btn-secondary">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs">
+      <button type="button" id="voiceNavBtn" class="mic-btn nav-mic-btn voice-feature" title="Voice Navigation">🎤</button>
+      <button class="tab-btn active" data-tab="entryTab">Journal Entry</button>
+      <button class="tab-btn" data-tab="glTab">Account Name</button>
+      <button class="tab-btn" data-tab="pnlTab">P & L</button>
+      <button class="tab-btn" data-tab="bsTab">Balance Sheet</button>
+      <button class="tab-btn" data-tab="tbTab">Trial Balance</button>
+      <button class="tab-btn" data-tab="cbTab">Cash Book</button>
+      <button class="tab-btn" data-tab="exportTab">Download Data</button>
+    </nav>
+
+    <!-- Main Content -->
+    <main>
+      <!-- 1. Journal Transaction Entry -->
+      <section id="entryTab" class="tab-content active">
+        <div class="card">
+          <h2>New Journal Transaction</h2>
+          <form id="txForm">
+            <div class="toggle-group">
+              <input type="radio" id="typeIn" name="txType" value="IN" checked />
+              <label for="typeIn" class="toggle-in">Cash In / Receipts</label>
+
+              <input type="radio" id="typeOut" name="txType" value="OUT" />
+              <label for="typeOut" class="toggle-out">Cash Out / Payments</label>
+            </div>
+
+            <div class="form-group">
+              <label for="txDate">Date of Transaction</label>
+              <input type="date" id="txDate" required />
+            </div>
+
+            <!-- Single-Line Account Name: Custom Chart of Accounts Drop-down + Create New -->
+            <div class="form-group">
+              <label for="txAccount">Account Name (Select or type new — letters only)</label>
+              <div class="add-gl-row" style="margin-bottom: 0;">
+                <div class="combo-wrapper">
+                  <input type="text" id="txAccount" class="alpha-only" placeholder="Select or type Account Name..." required autocomplete="off" />
+                  <button type="button" id="txAccountToggle" class="combo-arrow" title="Show All Account Names">▾</button>
+                  <div id="txAccountMenu" class="combo-menu hidden"></div>
+                </div>
+                <button type="button" class="mic-btn voice-feature" data-target="txAccount" data-mode="alpha" title="Speak Account Name">🎤</button>
+                <select id="txInlineCategory" title="Category for new Account">
+                  <option value="Drawings">Drawings</option>
+                  <option value="Assets">Assets</option>
+                  <option value="Expenses" selected>Expenses</option>
+                  <option value="Liability">Liability</option>
+                  <option value="Equity">Equity</option>
+                  <option value="Revenue">Revenue</option>
+                </select>
+                <button type="button" id="inlineAddGlBtn" class="btn-primary">Add</button>
+              </div>
+              <small class="hint" id="postingHint"></small>
+            </div>
+
+            <div id="journalPreview" class="journal-preview"></div>
+
+            <div class="form-group">
+              <label for="txAmount">Amount (<span class="currency-label">INR</span>)</label>
+              <div class="voice-row">
+                <input type="number" id="txAmount" min="0.01" step="0.01" placeholder="0.00" required />
+                <button type="button" class="mic-btn voice-feature" data-target="txAmount" data-mode="number" title="Voice input">🎤</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="txDesc">Description (Optional, max 30 chars)</label>
+              <div class="voice-row">
+                <input type="text" id="txDesc" maxlength="30" placeholder="Short note..." />
+                <button type="button" class="mic-btn voice-feature" data-target="txDesc" data-mode="text" title="Voice input">🎤</button>
+              </div>
+              <div class="char-count"><span id="descCount">0</span>/30</div>
+            </div>
+
+            <button type="submit" class="btn-primary full-width">Post Journal Entry</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Recent Entries</h3>
+          <div class="table-responsive">
+            <table id="recentTxTable">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Account & Entry</th>
+                  <th>Type</th>
+                  <th class="num">Amount</th>
+                  <th class="center">Actions</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Account Name (GL Master Data Matrix) -->
+      <section id="glTab" class="tab-content">
+        <div class="card">
+          <h2>Account Name (GL Master Data — Alpha Only)</h2>
+          <p class="hint" style="margin-bottom: 12px;">
+            Account names allow letters and spaces only (no numbers). Assign each account to its category below.
+          </p>
+          <div class="add-gl-row">
+            <input type="text" id="newGlName" class="alpha-only" placeholder="New Account Name..." />
+            <button type="button" class="mic-btn voice-feature" data-target="newGlName" data-mode="alpha" title="Voice input">🎤</button>
+            <select id="newGlCategory">
+              <option value="Drawings">Drawings</option>
+              <option value="Assets">Assets</option>
+              <option value="Expenses" selected>Expenses</option>
+              <option value="Liability">Liability</option>
+              <option value="Equity">Equity</option>
+              <option value="Revenue">Revenue</option>
+            </select>
+            <button type="button" id="addGlBtn" class="btn-primary">Add</button>
+          </div>
+          <div class="table-responsive">
+            <table id="glMatrixTable" class="matrix-table">
+              <thead>
+                <tr>
+                  <th>Account Names</th>
+                  <th class="center">Drawings</th>
+                  <th class="center">Assets</th>
+                  <th class="center">Expenses</th>
+                  <th class="center">Liability</th>
+                  <th class="center">Equity</th>
+                  <th class="center">Revenue</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Shared Date Filter Bar for Reports -->
+      <div id="reportFilterBar" class="card filter-bar hidden">
+        <div class="filter-row">
+          <div class="form-group inline">
+            <label for="dateRangeSelect">Date Range:</label>
+            <select id="dateRangeSelect">
+              <option value="ALL">All Dates</option>
+              <option value="DAILY">Daily (Today)</option>
+              <option value="WEEKLY">Weekly (Last 7 Days)</option>
+              <option value="MONTHLY">Monthly (Current Month)</option>
+              <option value="CUSTOM" selected>Custom Date</option>
+            </select>
+          </div>
+          <div id="customDateInputs" class="custom-dates">
+            <input type="date" id="filterFrom" />
+            <span>to</span>
+            <input type="date" id="filterTo" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. Profit & Loss A/c -->
+      <section id="pnlTab" class="tab-content">
+        <div class="card">
+          <div class="report-header-row">
+            <h2 id="pnlHeading">Profit & Loss a/c</h2>
+            <div class="export-btns">
+              <button type="button" class="btn-excel" onclick="exportSingleReportExcel('pnl')">Excel</button>
+              <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('pnl')">PDF</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table id="pnlTable" class="report-table">
+              <thead>
+                <tr>
+                  <th>Account Name</th>
+                  <th class="num">Expenses</th>
+                  <th class="num">Revenue</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Balance Sheet -->
+      <section id="bsTab" class="tab-content">
+        <div class="card">
+          <div class="report-header-row">
+            <h2 id="bsHeading">Balance Sheet</h2>
+            <div class="export-btns">
+              <button type="button" class="btn-excel" onclick="exportSingleReportExcel('bs')">Excel</button>
+              <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('bs')">PDF</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table id="bsTable" class="report-table">
+              <thead>
+                <tr>
+                  <th>Account Name</th>
+                  <th class="num">Assets</th>
+                  <th class="num">Liabilities</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Trial Balance -->
+      <section id="tbTab" class="tab-content">
+        <div class="card">
+          <div class="report-header-row">
+            <h2 id="tbHeading">Trial Balance</h2>
+            <div class="export-btns">
+              <button type="button" class="btn-excel" onclick="exportSingleReportExcel('tb')">Excel</button>
+              <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('tb')">PDF</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table id="tbTable" class="report-table">
+              <thead>
+                <tr>
+                  <th>Account Name</th>
+                  <th class="num">Debit</th>
+                  <th class="num">Credit</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Cash Book -->
+      <section id="cbTab" class="tab-content">
+        <div class="card">
+          <div class="report-header-row">
+            <h2 id="cbHeading">Cash Book (Receipts & Payments)</h2>
+            <div class="export-btns">
+              <button type="button" class="btn-excel" onclick="exportSingleReportExcel('cb')">Excel</button>
+              <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('cb')">PDF</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table id="cbTable" class="report-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Account Name</th>
+                  <th>Note</th>
+                  <th class="num">Debit (Receipt)</th>
+                  <th class="num">Credit (Payment)</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+              <tfoot></tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. Download / Export All Reports -->
+      <section id="exportTab" class="tab-content">
+        <div class="card">
+          <h2>Download Posted Data & Reports</h2>
+          <p class="hint" style="margin-bottom: 14px;">
+            Export already posted financial reports for <strong id="exportCompanyLabel"></strong> in <strong>Excel (.xlsx)</strong> or <strong>PDF (.pdf)</strong> format based on the selected date range.
+          </p>
+
+          <div class="export-grid">
+            <div class="export-card">
+              <h3>Profit & Loss A/c</h3>
+              <div class="export-btns">
+                <button type="button" class="btn-excel" onclick="exportSingleReportExcel('pnl')">Download Excel</button>
+                <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('pnl')">Download PDF</button>
+              </div>
+            </div>
+
+            <div class="export-card">
+              <h3>Balance Sheet</h3>
+              <div class="export-btns">
+                <button type="button" class="btn-excel" onclick="exportSingleReportExcel('bs')">Download Excel</button>
+                <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('bs')">Download PDF</button>
+              </div>
+            </div>
+
+            <div class="export-card">
+              <h3>Trial Balance</h3>
+              <div class="export-btns">
+                <button type="button" class="btn-excel" onclick="exportSingleReportExcel('tb')">Download Excel</button>
+                <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('tb')">Download PDF</button>
+              </div>
+            </div>
+
+            <div class="export-card">
+              <h3>Cash Book</h3>
+              <div class="export-btns">
+                <button type="button" class="btn-excel" onclick="exportSingleReportExcel('cb')">Download Excel</button>
+                <button type="button" class="btn-pdf" onclick="exportSingleReportPDF('cb')">Download PDF</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="export-all-box">
+            <h3>All Reports Combined (P & L + Balance Sheet + Trial Balance + Cash Book)</h3>
+            <div class="export-btns" style="margin-top: 10px;">
+              <button type="button" class="btn-excel full-width" onclick="exportAllReportsExcel()">Download All in One Excel (.xlsx)</button>
+              <button type="button" class="btn-pdf full-width" onclick="exportAllReportsPDF()">Download All in One PDF (.pdf)</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
