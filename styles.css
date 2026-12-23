@@ -10,6 +10,17 @@ body {
   color: #1e293b;
   min-height: 100vh;
   padding: 12px;
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-right: max(12px, env(safe-area-inset-right));
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  padding-left: max(12px, env(safe-area-inset-left));
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+select,
+input {
+  touch-action: manipulation;
 }
 
 /* Voice features hidden in current version; remove this rule to re-enable in future */
@@ -89,6 +100,15 @@ body {
 
 .icon-btn:hover {
   background: rgba(255, 255, 255, 0.34);
+}
+
+.icon-btn.install-btn {
+  background: #fff;
+  color: #0284c7;
+}
+
+.icon-btn.install-btn:hover {
+  background: #e0f2fe;
 }
 
 /* Voice Status Banner */

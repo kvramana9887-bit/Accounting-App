@@ -125,9 +125,11 @@ function init() {
   applyCompanySettings();
   populateAccountDropdown();
   refreshAll();
+  applyShortcutTab();
   setupVoiceButtons();
   setupVoiceNavigation();
   setupVoiceSaveButton();
+  setupPWA();
 }
 
 function renderCompanySwitcher() {
@@ -1135,6 +1137,54 @@ function setupVoiceNavigation() {
       setTimeout(() => voiceBanner.classList.add("hidden"), 2200);
     };
     recognition.start();
+  });
+}
+
+// ---------- PWA Registration, Install Prompt & Shortcut Handling ----------
+function applyShortcutTab() {
+  const params = new URLSearchParams(window.location.search);
+  const tabId = params.get("tab");
+  if (!tabId) return;
+  const targetBtn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+  if (targetBtn) targetBtn.click();
+}
+
+function setupPWA() {
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.protocol === "http:")) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch((err) => {
+        console.warn("Service worker registration failed:", err);
+      });
+    });
+  }
+
+  const installBtn = document.getElementById("installAppBtn");
+  if (!installBtn) return;
+
+  let deferredInstallPrompt = null;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.classList.remove("hidden");
+  });
+
+  installBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try {
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        installBtn.classList.add("hidden");
+      }
+    } finally {
+      deferredInstallPrompt = null;
+    }
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installBtn.classList.add("hidden");
   });
 }
 
